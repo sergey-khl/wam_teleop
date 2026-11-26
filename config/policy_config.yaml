@@ -38,10 +38,10 @@ policy:
   clip_ref_torque: [5.5, 5.5, 5.5, 5.5, 0.0, 0.0, 0.0]
 
   action:
-    base: {fields: [jp], horizon: 8, uninterp_hz: 10.0}
-    rlpd:  {fields: [delta_jp], horizon: 1, uninterp_hz: 10.0}
-    cr:  {fields: [delta_jp, ext_torque], horizon: 5, uninterp_hz: 50.0}
-    dg:   {fields: [jp, ext_torque], horizon: 8, uninterp_hz: 10.0}
+    base: {fields: [jp], horizon: 8, uninterp_hz: 10.0, use_supports: true}
+    rlpd:  {fields: [delta_jp], horizon: 1, uninterp_hz: 10.0, use_supports: false}
+    cr:  {fields: [delta_jp, ext_torque], horizon: 5, uninterp_hz: 50.0, use_supports: true}
+    dg:   {fields: [jp, ext_torque], horizon: 8, uninterp_hz: 10.0, use_supports: true}
 
   # used by base, cr dagger base component and dg dagger
   base:

@@ -187,7 +187,19 @@ void PolicyUDPHandler<DOF>::interpLoop(Stream& s) {
         bool leader_uninitialized = false;
         {
             std::unique_lock<std::mutex> lock(s.mutex);
-            s.condition.wait(lock, [this, &s] { return stop_threads.load() || s.raw_queue.size() >= 4; });
+
+            size_t needed;
+            if (s.config.use_supports) {
+                needed = 4;
+            } else {
+                // First segment: current leader pose + one new action.
+                // Later segments: one retained action + one new action.
+                needed = s.first_segment ? 1 : 2;
+            }
+
+            s.condition.wait(lock, [this, &s, needed] {
+                return stop_threads.load() || s.raw_queue.size() >= needed;
+            });
             if (stop_threads) break;
 
             if (s.first_segment) {
@@ -196,20 +208,36 @@ void PolicyUDPHandler<DOF>::interpLoop(Stream& s) {
                     std::lock_guard<std::mutex> ls_lock(latest_state_mutex);
                     leader_state = latest_state;
                 }
+
                 if (leader_state.leader_jp == jp_teleop_type::Zero()) {
                     leader_uninitialized = true;
-                } else {
+                } else if (s.config.use_supports) {
+                    // 4-point path: leader seeds the outer-before support.
                     seedAction(a0, leader_state, s.config.fields);
                     a1 = s.raw_queue[0];
                     a2 = s.raw_queue[1];
                     a3 = s.raw_queue[2];
                     s.first_segment = false;
+                } else {
+                    // 2-point path: leader is the first inner point, the
+                    // first received action is the second inner point.
+                    seedAction(a1, leader_state, s.config.fields);
+                    a2 = s.raw_queue[0];
+                    a0 = a1;
+                    a3 = a2;
+                    s.first_segment = false;
                 }
-            } else {
+            } else if (s.config.use_supports) {
                 a0 = s.raw_queue[0];
                 a1 = s.raw_queue[1];
                 a2 = s.raw_queue[2];
                 a3 = s.raw_queue[3];
+                s.raw_queue.pop_front();
+            } else {
+                a1 = s.raw_queue[0];
+                a2 = s.raw_queue[1];
+                a0 = a1;
+                a3 = a2;
                 s.raw_queue.pop_front();
             }
 
@@ -285,23 +313,49 @@ boost::optional<PolicyReceivedData> PolicyUDPHandler<DOF>::getLatestPolicyReceiv
         if (queues_have_data) clearQueue();
     }
 
-    if (!primary) return boost::none;
-
     PolicyReceivedData out;
-    {
+    bool have_base = false;
+    bool have_res = false;
+
+    if (primary) {
         std::lock_guard<std::mutex> lock(primary->mutex);
-        if (primary->action_queue.empty()) return boost::none;
-        out.base = primary->action_queue.front();
-        if (primary->action_queue.size() > 1) primary->action_queue.pop_front();
+        if (!primary->action_queue.empty()) {
+            out.base = primary->action_queue.front();
+            if (primary->action_queue.size() > 1) primary->action_queue.pop_front();
+            have_base = true;
+        }
     }
 
     if (type == "cr" || type == "rlpd") {
-        if (!res_stream) return boost::none;
+        if (res_stream) {
+            std::lock_guard<std::mutex> lock(res_stream->mutex);
+            if (!res_stream->action_queue.empty()) {
+                out.res = res_stream->action_queue.front();
+                if (res_stream->action_queue.size() > 1) res_stream->action_queue.pop_front();
+                have_res = true;
+            }
+        }
+    }
 
-        std::lock_guard<std::mutex> lock(res_stream->mutex);
-        if (res_stream->action_queue.empty()) return boost::none;
-        out.res = res_stream->action_queue.front();
-        if (res_stream->action_queue.size() > 1) res_stream->action_queue.pop_front();
+    // Nothing at all to apply: let PolicyModule::receive use its no-data defaults.
+    if (!have_base && !have_res) return boost::none;
+
+    if (!have_base) {
+        TeleopData<DOF> state;
+        {
+            std::lock_guard<std::mutex> lock(latest_state_mutex);
+            state = latest_state;
+        }
+        if (state.leader_jp == jp_teleop_type::Zero()) {
+            // latest_state is not initialized yet; use the existing
+            // PolicyModule no-data behavior for this cycle.
+            return boost::none;
+        }
+        // Neutral base: hold at the current leader pose. The residual, if
+        // present, still runs.
+        for (size_t i = 0; i < TELEOP_DOF; ++i) {
+            out.base.jp[i] = state.leader_jp[i];
+        }
     }
 
     return out;
