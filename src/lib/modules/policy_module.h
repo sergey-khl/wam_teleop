@@ -99,7 +99,7 @@ class PolicyModule : public Module<DOF> {
             u = base + st.resPolicyJt + st.refTorquePolicyJt;
         } else if (config_.policy.type == "rlpd") {
             // residual delta jp from rl policy
-            u = base + st.resPolicyJt;
+            u = base + st.policyTorqueScale.asDiagonal() * st.resPolicyJt;
         }
         return u;
     }
