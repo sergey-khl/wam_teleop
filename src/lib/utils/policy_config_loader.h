@@ -31,6 +31,8 @@ struct ActionStreamConfig {
     std::vector<std::string> fields;
     int horizon;
     double uninterp_hz;
+    bool use_supports = true;  // true: current 4-point Catmull-Rom
+                               // false: 2 unique points (duplicated supports)
 };
 
 struct ActionConfig {
@@ -79,6 +81,9 @@ template<> struct convert<ActionStreamConfig> {
         c.fields = node["fields"].as<std::vector<std::string>>();
         c.horizon = node["horizon"].as<int>();
         c.uninterp_hz = node["uninterp_hz"].as<double>();
+        if (node["use_supports"]) {
+            c.use_supports = node["use_supports"].as<bool>();
+        }
         return true;
     }
 };
