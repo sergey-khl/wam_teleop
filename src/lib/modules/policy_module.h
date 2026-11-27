@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 
@@ -41,6 +42,7 @@ class PolicyModule : public Module<DOF> {
             // policy defaults
             setLocalStateValue(*ctx.cur_pos, st.policyJp);
             setLocalStateValue(jp_teleop_type::Zero(), st.resPolicyJp);
+            st.res_confidence = 0.0;
             setLocalStateValue(jt_teleop_type::Zero(), st.refPolicyTorque);
             setLocalStateValue(jt_teleop_type::Zero(), st.policyTorqueScale);
             return;
@@ -81,6 +83,7 @@ class PolicyModule : public Module<DOF> {
             for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.delta_jp[i];
             const jp_teleop_type zero_jp = jp_teleop_type::Zero();
             setLocalStateValue(clipToRange(res_jp, zero_jp, clip_val_), st.resPolicyJp);
+            st.res_confidence = data->res.res_confidence;
         }
     }
 
@@ -98,8 +101,11 @@ class PolicyModule : public Module<DOF> {
             // policy torque treated as a desired torque, PID tracks it
             u = base + st.resPolicyJt + st.refTorquePolicyJt;
         } else if (config_.policy.type == "rlpd") {
-            // residual delta jp from rl policy
-            u = base + st.resPolicyJt;
+            // Cross-fade from the base command to the policy-scaled residual
+            // torque using the learned intervention confidence.
+            const double confidence = std::min(std::max(st.res_confidence, 0.0), 1.0);
+            u = (1.0 - confidence) * base +
+                confidence * (st.policyTorqueScale.asDiagonal() * st.resPolicyJt);
         }
         return u;
     }

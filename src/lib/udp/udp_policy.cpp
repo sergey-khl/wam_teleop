@@ -400,6 +400,8 @@ void PolicyUDPHandler<DOF>::seedAction(ActionData& a, const TeleopData<DOF>& lea
             for (size_t i = 0; i < TELEOP_DOF; ++i) a.ext_torque[i] = leader_state.filtered_human_torque[i];
         } else if (name == "gripper_cmd") {
             a.gripper_cmd = leader_state.gripper_pos;
+        } else if (name == "res_confidence") {
+            a.res_confidence = 0.0;
         }
     }
 }

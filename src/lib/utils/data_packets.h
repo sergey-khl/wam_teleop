@@ -45,6 +45,7 @@ struct TeleopData {
     jt_teleop_type policyTorqueScale = jt_teleop_type::Zero();
     jp_teleop_type resPolicyJp = jp_teleop_type::Zero();
     jt_teleop_type resPolicyJt = jt_teleop_type::Zero();
+    double res_confidence = 0.0;
     jt_teleop_type refPolicyTorque = jt_teleop_type::Zero();
     jt_teleop_type refTorquePolicyJt = jt_teleop_type::Zero();
 
@@ -73,6 +74,7 @@ struct ActionData {
     double delta_jp[7] = {};
     double ext_torque[7] = {};
     double gripper_cmd = 0.0;
+    double res_confidence = 0.0;
 };
 
 // format a field without knowing its name.
@@ -107,6 +109,7 @@ ConstFieldRef field(const TeleopData<DOF>& d, const std::string& name) {
     if (name == "policyTorqueScale") return {&d.policyTorqueScale, TELEOP_DOF * sizeof(double), FieldType::Vector7};
     if (name == "resPolicyJp") return {&d.resPolicyJp, TELEOP_DOF * sizeof(double), FieldType::Vector7};
     if (name == "resPolicyJt") return {&d.resPolicyJt, TELEOP_DOF * sizeof(double), FieldType::Vector7};
+    if (name == "res_confidence") return {&d.res_confidence, sizeof(d.res_confidence), FieldType::Scalar};
     if (name == "refPolicyTorque") return {&d.refPolicyTorque, TELEOP_DOF * sizeof(double), FieldType::Vector7};
     if (name == "refTorquePolicyJt") return {&d.refTorquePolicyJt, TELEOP_DOF * sizeof(double), FieldType::Vector7};
     if (name == "control_torque") return {&d.control_torque, TELEOP_DOF * sizeof(double), FieldType::Vector7};
@@ -138,6 +141,7 @@ inline ConstFieldRef field(const ActionData& d, const std::string& name) {
     if (name == "delta_jp") return {&d.delta_jp, sizeof(d.delta_jp), FieldType::Vector7};
     if (name == "ext_torque") return {&d.ext_torque, sizeof(d.ext_torque), FieldType::Vector7};
     if (name == "gripper_cmd") return {&d.gripper_cmd, sizeof(d.gripper_cmd), FieldType::Scalar};
+    if (name == "res_confidence") return {&d.res_confidence, sizeof(d.res_confidence), FieldType::Scalar};
     return {nullptr, 0, FieldType::None};
 }
 
