@@ -86,6 +86,9 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
     barrett::systems::Summer<jt_type, 3> customjtSum;
     pm.getExecutionManager()->startManaging(customjtSum);
 
+    barrett::systems::Summer<jt_teleop_type, 2> customPolicyJtSum;
+    pm.getExecutionManager()->startManaging(customPolicyJtSum);
+
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> base_policy_controller;
     apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base);
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> res_policy_controller;
@@ -190,9 +193,14 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
         systems::connect(leaderDynamics.dynamicsFeedFWD, dynamicExternalTorque.wamDynamicsIn);
     }
 
+    // in rlpd we need to do the intervention on the base + residual policy
+    systems::connect(base_policy_controller.controlOutput, customPolicyJtSum.getInput(0));
+    systems::connect(res_policy_controller.controlOutput, customPolicyJtSum.getInput(1));
+
     // find and rate limit the scale
     systems::connect(dynamicExternalTorque.wamExternalTorqueOut, policyTorque.wamExtTorqueIn);
-    systems::connect(base_policy_controller.controlOutput, policyTorque.policyExtTorqueIn);
+    // systems::connect(base_policy_controller.controlOutput, policyTorque.policyExtTorqueIn);
+    systems::connect(customPolicyJtSum.output, policyTorque.policyExtTorqueIn);
 
     // filter torques
     systems::connect(policyTorque.extTorqueOutput, extFilter.input);
