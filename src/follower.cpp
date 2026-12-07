@@ -196,14 +196,9 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
         systems::connect(followerDynamics.dynamicsFeedFWD, dynamicExternalTorque.wamDynamicsIn);
     }
 
-    // in rlpd we need to do the intervention on the base + residual policy
-    systems::connect(base_policy_controller.controlOutput, customPolicyJtSum.getInput(0));
-    systems::connect(res_policy_controller.controlOutput, customPolicyJtSum.getInput(1));
-
     // find and rate limit the scale
     systems::connect(dynamicExternalTorque.wamExternalTorqueOut, policyTorque.wamExtTorqueIn);
-    // systems::connect(base_policy_controller.controlOutput, policyTorque.policyExtTorqueIn);
-    systems::connect(customPolicyJtSum.output, policyTorque.policyExtTorqueIn);
+    systems::connect(follower.wamJTOutput, policyTorque.policyExtTorqueIn);
 
     // filter torques
     systems::connect(policyTorque.extTorqueOutput, extFilter.input);
@@ -212,7 +207,19 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
     systems::connect(follower.basePolicyJpOutput, base_policy_controller.referenceInput);
     systems::connect(follower.currentJpOutput, base_policy_controller.feedbackInput);
     systems::connect(follower.resPolicyJpOutput, res_policy_controller.referenceInput);
-    systems::connect(zeroPosition.output, res_policy_controller.feedbackInput);
+    // TODO: fix CR so it also uses absolute for its delta output
+    if (config.policy.type == "rlpd") {
+        systems::connect(
+            follower.currentJpOutput,
+            res_policy_controller.feedbackInput
+        );
+    } else {
+        systems::connect(
+            zeroPosition.output,
+            res_policy_controller.feedbackInput
+        );
+    }
+
     systems::connect(follower.refPolicyJtOutput, torque_policy_controller.referenceInput);
     systems::connect(extFilter.output, torque_policy_controller.feedbackInput);
 
@@ -269,17 +276,14 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
 
         case 'p':
             follower.modules().toggle('p');
-            printf("Policy module %s.\n", follower.policyLoaded() ? "loaded" : "unloaded");
             break;
 
         case 'd':
             follower.modules().toggle('d');
-            printf("Dynamics module %s.\n", follower.dynamicsLoaded() ? "loaded" : "unloaded");
             break;
 
         case 'g':
             follower.modules().toggle('g');
-            printf("Logging module %s.\n", follower.loggingLoaded() ? "loaded" : "unloaded");
             break;
 
         case 't': {

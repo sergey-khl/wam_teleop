@@ -67,6 +67,7 @@ template <size_t DOF>
 void PolicyUDPHandler<DOF>::startStream(Stream& s) {
     s.recv_thread = std::thread([this, &s] { receiveLoop(s); });
     s.interp_thread = std::thread([this, &s] { interpLoop(s); });
+    // TODO: can avoid starting an interlopation thread for rlpd
 }
 
 template <size_t DOF>
@@ -149,6 +150,24 @@ void PolicyUDPHandler<DOF>::receiveLoop(Stream& s) {
         {
             std::lock_guard<std::mutex> lock(state_mutex);
             if (std::chrono::steady_clock::now() < pause_until) continue;
+        }
+
+        // do not interpolate RLPD. just use the latest as the target
+        if (type == "rlpd" && &s == res_stream.get()) {
+            ActionData action;
+            const size_t offset = sizeof(uint64_t);
+
+            if (!decode(s.config.fields, buffer.data() + offset, s.action_bytes, action)) {
+                continue;
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(s.mutex);
+
+                s.action_queue.clear();
+                s.action_queue.push_back(action);
+            }
+            continue;
         }
 
         const uint64_t total_new_samples = static_cast<uint64_t>(s.config.horizon) * s.samples_per_segment;
@@ -395,7 +414,7 @@ void PolicyUDPHandler<DOF>::seedAction(ActionData& a, const TeleopData<DOF>& lea
         if (name == "jp") {
             for (size_t i = 0; i < TELEOP_DOF; ++i) a.jp[i] = leader_state.leader_jp[i];
         } else if (name == "delta_jp") {
-            for (size_t i = 0; i < TELEOP_DOF; ++i) a.jp[i] = 0;
+            for (size_t i = 0; i < TELEOP_DOF; ++i) a.delta_jp[i] = 0;
         } else if (name == "ext_torque") {
             for (size_t i = 0; i < TELEOP_DOF; ++i) a.ext_torque[i] = leader_state.filtered_human_torque[i];
         } else if (name == "gripper_cmd") {

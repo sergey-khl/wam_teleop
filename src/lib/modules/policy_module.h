@@ -41,7 +41,12 @@ class PolicyModule : public Module<DOF> {
         if (!data) {
             // policy defaults
             setLocalStateValue(*ctx.cur_pos, st.policyJp);
-            setLocalStateValue(jp_teleop_type::Zero(), st.resPolicyJp);
+            // TODO: fix CR so it also uses absolute for its delta output
+            if (config_.policy.type == "rlpd") {
+                setLocalStateValue(st.leader_jp, st.resPolicyJp);
+            } else {
+                setLocalStateValue(jp_teleop_type::Zero(), st.resPolicyJp);
+            }
             st.res_confidence = 0.0;
             setLocalStateValue(jt_teleop_type::Zero(), st.refPolicyTorque);
             setLocalStateValue(jt_teleop_type::Zero(), st.policyTorqueScale);
@@ -80,9 +85,8 @@ class PolicyModule : public Module<DOF> {
 
         if (config_.policy.type == "rlpd") {
             jp_teleop_type res_jp;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.delta_jp[i];
-            const jp_teleop_type zero_jp = jp_teleop_type::Zero();
-            setLocalStateValue(clipToRange(res_jp, zero_jp, clip_val_), st.resPolicyJp);
+            for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.jp[i];
+            setLocalStateValue(clipToRange(res_jp, st.leader_jp, clip_val_), st.resPolicyJp);
             st.res_confidence = data->res.res_confidence;
         }
     }

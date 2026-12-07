@@ -10,8 +10,10 @@
 template <size_t DOF>
 class PolicyTorque : public barrett::systems::System {
   public:
+    BARRETT_UNITS_TEMPLATE_TYPEDEFS(DOF);
+                                                  //
     Input<jt_teleop_type> wamExtTorqueIn;
-    Input<jt_teleop_type> policyExtTorqueIn;
+    Input<jt_type> policyExtTorqueIn;
     Output<jt_teleop_type> extTorqueOutput; // human if on leader and environment if on follower
     Output<jt_teleop_type> policyTorqueScaleOutput;
 
@@ -47,9 +49,10 @@ class PolicyTorque : public barrett::systems::System {
 
     virtual void operate() {
         wamExtTorque = wamExtTorqueIn.getValue();
-        policyExtTorque = policyExtTorqueIn.getValue();
+        policyExtTorque = policyExtTorqueIn.getValue().template head<TELEOP_DOF>();
 
-        extTorque = wamExtTorque - currPolicyTorqueScale.asDiagonal() * policyExtTorque;
+        // extTorque = wamExtTorque - currPolicyTorqueScale.asDiagonal() * policyExtTorque;
+        extTorque = wamExtTorque - policyExtTorque;
 
         // Normalize at most the first four joints; remaining joints keep full gain.
         const double max_torques[4] = {3.5, 3.0, 3.5, 2.0};

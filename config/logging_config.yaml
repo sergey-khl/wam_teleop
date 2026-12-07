@@ -8,7 +8,7 @@ leader: [leader_jp, leader_jv, follower_jp, follower_jv, human_torque, filtered_
          filtered_environment_torque,
          policyTorqueScale, policyJp, policyJt, resPolicyJp, resPolicyJt,
          refPolicyTorque, refTorquePolicyJt,
-         control_torque, wam_dyn, wam_grav, timestamp]
+         control_torque, wam_dyn, wam_grav, timestamp, res_confidence]
 
 # Printed on the follower node.
 follower: [leader_jp, leader_jv, follower_jp, follower_jv, environment_torque, filtered_environment_torque,
