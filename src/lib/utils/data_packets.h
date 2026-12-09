@@ -62,6 +62,7 @@ struct TeleopData {
     double gripper_vel = 0.0;
     double gripper_torque = 0.0;
     double gripper_cmd = 0.0;
+    double manual_gripper_active = 0.0;
     double cancel_policy = 0.0;
 
     uint64_t timestamp = 0;
@@ -123,6 +124,7 @@ ConstFieldRef field(const TeleopData<DOF>& d, const std::string& name) {
     if (name == "gripper_vel") return {&d.gripper_vel, sizeof(d.gripper_vel), FieldType::Scalar};
     if (name == "gripper_torque") return {&d.gripper_torque, sizeof(d.gripper_torque), FieldType::Scalar};
     if (name == "gripper_cmd") return {&d.gripper_cmd, sizeof(d.gripper_cmd), FieldType::Scalar};
+    if (name == "manual_gripper_active") return {&d.manual_gripper_active, sizeof(d.manual_gripper_active), FieldType::Scalar};
     if (name == "cancel_policy") return {&d.cancel_policy, sizeof(d.cancel_policy), FieldType::Scalar};
     if (name == "timestamp") return {&d.timestamp, sizeof(d.timestamp), FieldType::UInt64};
     if (name == "time_to_chunk_end") return {&d.time_to_chunk_end, sizeof(d.time_to_chunk_end), FieldType::UInt64};

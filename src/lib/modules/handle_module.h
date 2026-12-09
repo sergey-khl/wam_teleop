@@ -56,7 +56,10 @@ class HandleModule : public Module<DOF> {
             }
 
             state_->with_lock([&](TeleopData<DOF>& st) {
-                setLocalStateValue(target_position, st.gripper_cmd);
+                st.manual_gripper_active = bumper || trigger;
+                if (bumper != trigger) {
+                    setLocalStateValue(target_position, st.gripper_cmd);
+                }
                 setLocalStateValue(cancel_policy, st.cancel_policy);
             });
 

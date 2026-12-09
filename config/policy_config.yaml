@@ -20,7 +20,7 @@ data_routing:
                        policyJp, policyJt, policyTorqueScale,
                        resPolicyJp, resPolicyJt, refPolicyTorque, refTorquePolicyJt,
                        follower_cart_pos, follower_quat, leader_cart_pos, leader_quat,
-                       gripper_pos, gripper_vel, gripper_torque,
+                       gripper_pos, gripper_vel, gripper_torque, gripper_cmd, manual_gripper_active,
                        time_to_chunk_end, res_time_to_chunk_end]
 
 policy:
@@ -68,10 +68,10 @@ policy:
     # kd: [1.5, 1.5, 1.5, 1.0, 0.05, 0.05, 0.03]
     # control_signal_limit: [5, 5, 5, 5.0, 0.5, 0.5, 0.3]
     # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    kp: [60.0, 60.0, 60.0, 50.0, 0.5, 0.5, 0.5]
+    kp: [500.0, 350.0, 250.0, 200.0, 0.5, 0.5, 0.5]
     ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    kd: [0.01, 0.01, 0.01, 0.01, 0.0, 0.0, 0.0]
-    control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.2, 0.2, 0.2]
+    kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
+    control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
     integrator_limit: [0, 0, 0, 0, 0, 0, 0]
     # kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
     # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]

@@ -19,10 +19,18 @@ class PolicyModule : public Module<DOF> {
     PolicyModule(const Config& config, std::unique_ptr<PolicyUDPHandler<DOF>> handler)
         : config_(config), handler_(std::move(handler)) {
         for (size_t i = 0; i < TELEOP_DOF; ++i) {
-            clip_val_[i] = i < config_.policy.clip_val.size() ? config_.policy.clip_val[i] : 0.0;
+            clip_val[i] = i < config_.policy.clip_val.size() ? config_.policy.clip_val[i] : 0.0;
             clip_ref_torque_[i] =
                 i < config_.policy.clip_ref_torque.size() ? config_.policy.clip_ref_torque[i] : 0.0;
         }
+
+        const auto& action = config_.policy.action;
+        // TODO: I hate all this. will have to have to change the way my config handles mutliple policies
+        const auto& base_fields = config_.policy.type == "dg" ? action.dg.fields : action.base.fields;
+        const auto& res_fields = config_.policy.type == "cr" ? action.cr.fields : action.rlpd.fields;
+
+        base_has_gripper = std::count(base_fields.begin(), base_fields.end(), "gripper_cmd");
+        res_has_gripper = std::count(res_fields.begin(), res_fields.end(), "gripper_cmd");
     }
 
     char key() const override { return 'p'; }
@@ -56,11 +64,15 @@ class PolicyModule : public Module<DOF> {
         // base jp is a position command, clipped around where the leader is now
         jp_teleop_type base_jp;
         for (size_t i = 0; i < TELEOP_DOF; ++i) base_jp[i] = data->base.jp[i];
-        setLocalStateValue(clipToRange(base_jp, st.leader_jp, clip_val_), st.policyJp);
+        setLocalStateValue(clipToRange(base_jp, st.leader_jp, clip_val), st.policyJp);
 
         // The operator keeps priority
-        if (st.gripper_cmd == 0.0) {
-            setLocalStateValue(data->base.gripper_cmd, st.gripper_cmd);
+        if (!st.manual_gripper_active) {
+            if (res_has_gripper && data->res.res_confidence > 0.0) {
+                st.gripper_cmd = data->res.gripper_cmd;
+            } else if (base_has_gripper) {
+                st.gripper_cmd = data->base.gripper_cmd;
+            }
         }
 
         if (config_.policy.type == "dg") {
@@ -74,7 +86,7 @@ class PolicyModule : public Module<DOF> {
             jp_teleop_type res_jp;
             for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.delta_jp[i];
             const jp_teleop_type zero_jp = jp_teleop_type::Zero();
-            setLocalStateValue(clipToRange(res_jp, zero_jp, clip_val_), st.resPolicyJp);
+            setLocalStateValue(clipToRange(res_jp, zero_jp, clip_val), st.resPolicyJp);
 
             jt_teleop_type ref_torque;
             for (size_t i = 0; i < TELEOP_DOF; ++i) ref_torque[i] = data->res.ext_torque[i];
@@ -86,7 +98,7 @@ class PolicyModule : public Module<DOF> {
         if (config_.policy.type == "rlpd") {
             jp_teleop_type res_jp;
             for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.jp[i];
-            setLocalStateValue(clipToRange(res_jp, st.leader_jp, clip_val_), st.resPolicyJp);
+            setLocalStateValue(clipToRange(res_jp, st.leader_jp, clip_val), st.resPolicyJp);
             st.res_confidence = data->res.res_confidence;
         }
     }
@@ -132,6 +144,9 @@ class PolicyModule : public Module<DOF> {
     Config config_;
     std::unique_ptr<PolicyUDPHandler<DOF>> handler_;
 
-    jp_teleop_type clip_val_;
+    jp_teleop_type clip_val;
     jt_teleop_type clip_ref_torque_;
+
+    bool base_has_gripper;
+    bool res_has_gripper;
 };

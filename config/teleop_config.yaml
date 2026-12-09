@@ -11,7 +11,7 @@ data_routing:
   # leader -> follower
   teleop_send_leader: [leader_jp, leader_jv, leader_dyngravcomp_torque, human_torque,
                        filtered_human_torque, leader_cart_pos, leader_quat,
-                       policyTorqueScale, gripper_cmd, cancel_policy, timestamp]
+                       policyTorqueScale, gripper_cmd, manual_gripper_active, cancel_policy, timestamp]
   # follower -> leader
   teleop_send_follower: [follower_jp, follower_jv, follower_dyngravcomp_torque,
                          environment_torque, filtered_environment_torque,
