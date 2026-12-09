@@ -34,7 +34,7 @@ policy:
   auto_load: false
 
   # clip the policy commands to a range around the current state
-  clip_val: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+  clip_val: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
   clip_ref_torque: [5.5, 5.5, 5.5, 5.5, 0.0, 0.0, 0.0]
 
   action:
@@ -68,16 +68,16 @@ policy:
     # kd: [1.5, 1.5, 1.5, 1.0, 0.05, 0.05, 0.03]
     # control_signal_limit: [5, 5, 5, 5.0, 0.5, 0.5, 0.3]
     # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    kp: [500.0, 350.0, 250.0, 200.0, 0.5, 0.5, 0.5]
+    # kp: [500.0, 350.0, 250.0, 200.0, 0.5, 0.5, 0.5]
+    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    # kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
+    # control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
+    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+    kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
     ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
     control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
     integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    # kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
-    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # kd: [0.5, 0.5, 0.5, 0.5, 0.00, 0.00, 0.00]
-    # control_signal_limit: [5, 5, 5.0, 5.0, 0.0, 0.0, 0.0]
-    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
 
   # for the torque parts of cr dagger and dg dagger
   torque:
