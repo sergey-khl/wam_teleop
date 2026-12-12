@@ -4,39 +4,39 @@
 #include <iostream>
 #include <memory>
 
-#include <boost/optional.hpp>
-
 #include "module.h"
 #include "../utils/config_loader.h"
 #include "../udp/udp_policy.h"
 
-// apply torque from outside policy
+// Apply configured policy targets using the existing position/torque PIDs.
 template <size_t DOF>
 class PolicyModule : public Module<DOF> {
     BARRETT_UNITS_TEMPLATE_TYPEDEFS(DOF);
 
+    struct Fields {
+        bool jp, delta_jp, ext_torque, gripper, confidence;
+        jp_teleop_type position_clip;
+        jt_teleop_type torque_clip;
+        explicit Fields(const ActionStreamConfig& config)
+            : jp(config.has("jp")), delta_jp(config.has("delta_jp")),
+              ext_torque(config.has("ext_torque")), gripper(config.has("gripper_cmd")),
+              confidence(config.has("res_confidence")) {
+            const auto pos = config.positionController().clip;
+            const auto torque = config.controller("ext_torque").clip;
+            for (size_t i = 0; i < TELEOP_DOF; ++i) {
+                position_clip[i] = pos[i];
+                torque_clip[i] = torque[i];
+            }
+        }
+    };
+
   public:
     PolicyModule(const Config& config, std::unique_ptr<PolicyUDPHandler<DOF>> handler)
-        : config_(config), handler_(std::move(handler)) {
-        for (size_t i = 0; i < TELEOP_DOF; ++i) {
-            clip_val[i] = i < config_.policy.clip_val.size() ? config_.policy.clip_val[i] : 0.0;
-            clip_ref_torque_[i] =
-                i < config_.policy.clip_ref_torque.size() ? config_.policy.clip_ref_torque[i] : 0.0;
-        }
-
-        const auto& action = config_.policy.action;
-        // TODO: I hate all this. will have to have to change the way my config handles mutliple policies
-        const auto& base_fields = config_.policy.type == "dg" ? action.dg.fields : action.base.fields;
-        const auto& res_fields = config_.policy.type == "cr" ? action.cr.fields : action.rlpd.fields;
-
-        base_has_gripper = std::count(base_fields.begin(), base_fields.end(), "gripper_cmd");
-        res_has_gripper = std::count(res_fields.begin(), res_fields.end(), "gripper_cmd");
-    }
+        : handler_(std::move(handler)), base_(config.policy.base), res_(config.policy.res) {}
 
     char key() const override { return 'p'; }
     const char* name() const override { return "policy"; }
     bool producesTorque() const override { return true; }
-
     void onLoad() override { std::cout << "policy module loaded" << std::endl; }
     void onUnload() override { std::cout << "policy module unloaded" << std::endl; }
 
@@ -44,89 +44,86 @@ class PolicyModule : public Module<DOF> {
         if (ctx.cancel_policy) {
             handler_->clearQueueAndPause();
         }
+        const auto data = handler_->getLatestPolicyReceived();
+        have_base_ = data && data->have_base;
+        have_res_ = data && data->have_res;
 
-        boost::optional<PolicyReceivedData> data = handler_->getLatestPolicyReceived();
-        if (!data) {
-            // policy defaults
-            setLocalStateValue(*ctx.cur_pos, st.policyJp);
-            // TODO: fix CR so it also uses absolute for its delta output
-            if (config_.policy.type == "rlpd") {
-                setLocalStateValue(st.leader_jp, st.resPolicyJp);
-            } else {
-                setLocalStateValue(jp_teleop_type::Zero(), st.resPolicyJp);
-            }
-            st.res_confidence = 0.0;
-            setLocalStateValue(jt_teleop_type::Zero(), st.refPolicyTorque);
-            setLocalStateValue(jt_teleop_type::Zero(), st.policyTorqueScale);
+        neutralPosition(base_, *ctx.cur_pos, st.policyJp);
+        neutralPosition(res_, *ctx.cur_pos, st.resPolicyJp);
+        st.refPolicyTorque.setZero();
+        st.res_confidence = 0.0;
+        st.action_sent_ns = st.action_accepted_ns = 0;
+        st.res_action_sent_ns = st.res_action_accepted_ns = 0;
+        if (have_base_) {
+            applyTargets(base_, data->base, st, st.policyJp);
+            st.action_sent_ns = data->action_sent_ns;
+            st.action_accepted_ns = data->action_accepted_ns;
+        }
+        if (have_res_) {
+            applyTargets(res_, data->res, st, st.resPolicyJp);
+            if (res_.confidence)
+                st.res_confidence = std::min(std::max(data->res.res_confidence, 0.0), 1.0);
+            st.res_action_sent_ns = data->res_action_sent_ns;
+            st.res_action_accepted_ns = data->res_action_accepted_ns;
+        }
+        if (!have_base_ && !have_res_) {
+            st.policyTorqueScale.setZero();
             return;
         }
-
-        // base jp is a position command, clipped around where the leader is now
-        jp_teleop_type base_jp;
-        for (size_t i = 0; i < TELEOP_DOF; ++i) base_jp[i] = data->base.jp[i];
-        setLocalStateValue(clipToRange(base_jp, st.leader_jp, clip_val), st.policyJp);
-
         // The operator keeps priority
         if (!st.manual_gripper_active) {
-            if (res_has_gripper && data->res.res_confidence > 0.0) {
+            if (have_res_ && res_.gripper && (!res_.confidence || st.res_confidence > 0.0))
                 st.gripper_cmd = data->res.gripper_cmd;
-            } else if (base_has_gripper) {
+            else if (have_base_ && base_.gripper)
                 st.gripper_cmd = data->base.gripper_cmd;
-            }
-        }
-
-        if (config_.policy.type == "dg") {
-            jt_teleop_type ref_torque;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) ref_torque[i] = data->base.ext_torque[i];
-            setLocalStateValue(clipToRange(ref_torque, st.filtered_human_torque, clip_ref_torque_),
-                               st.refPolicyTorque);
-        }
-
-        if (config_.policy.type == "cr") {
-            jp_teleop_type res_jp;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.delta_jp[i];
-            const jp_teleop_type zero_jp = jp_teleop_type::Zero();
-            setLocalStateValue(clipToRange(res_jp, zero_jp, clip_val), st.resPolicyJp);
-
-            jt_teleop_type ref_torque;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) ref_torque[i] = data->res.ext_torque[i];
-            setLocalStateValue(
-                clipToRange(ref_torque, st.filtered_environment_torque, clip_ref_torque_),
-                st.refPolicyTorque);
-        }
-
-        if (config_.policy.type == "rlpd") {
-            jp_teleop_type res_jp;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) res_jp[i] = data->res.jp[i];
-            setLocalStateValue(clipToRange(res_jp, st.leader_jp, clip_val), st.resPolicyJp);
-            st.res_confidence = data->res.res_confidence;
         }
     }
 
     void send(TeleopData<DOF>& st) override { handler_->send(st); }
 
     jt_teleop_type torque(const ControlContext<DOF>& ctx) override {
-        const TeleopData<DOF>& st = *ctx.st;
-        const jt_teleop_type base = st.policyTorqueScale.asDiagonal() * st.policyJt;
-
-        jt_teleop_type u = base;
-        if (config_.policy.type == "dg") {
-            // policy torque applied as feed forward
-            u = base + st.refPolicyTorque;
-        } else if (config_.policy.type == "cr") {
-            // policy torque treated as a desired torque, PID tracks it
-            u = base + st.resPolicyJt + st.refTorquePolicyJt;
-        } else if (config_.policy.type == "rlpd") {
-            // Cross-fade from the base command to the policy-scaled residual
-            // torque using the learned intervention confidence.
-            const double confidence = std::min(std::max(st.res_confidence, 0.0), 1.0);
-            u = (1.0 - confidence) * base +
-                confidence * (st.policyTorqueScale.asDiagonal() * st.resPolicyJt);
+        const auto& st = *ctx.st;
+        jt_teleop_type base = jt_teleop_type::Zero();
+        jt_teleop_type res = jt_teleop_type::Zero();
+        if (have_base_) {
+            if (base_.jp || base_.delta_jp)
+                base = st.policyTorqueScale.asDiagonal() * st.policyJt;
+            if (base_.ext_torque) base += st.refTorquePolicyJt;
         }
-        return u;
+        if (have_res_) {
+            if (res_.jp || res_.delta_jp) res = st.resPolicyJt;
+            if (res_.confidence) res = st.policyTorqueScale.asDiagonal() * res;
+            if (res_.ext_torque) res += st.refTorquePolicyJt;
+        }
+        if (res_.confidence) {
+            const double c = st.res_confidence;
+            return (1.0 - c) * base + c * res;
+        }
+        return base + res;
     }
 
   private:
+    static void neutralPosition(const Fields& fields, const jp_teleop_type& current, jp_teleop_type& target) {
+        if (fields.delta_jp) target.setZero();
+        else target = current;
+    }
+
+    static void applyTargets(const Fields& fields, const ActionData& action, TeleopData<DOF>& st,
+                             jp_teleop_type& target) {
+        if (fields.jp || fields.delta_jp) {
+            jp_teleop_type value, center = jp_teleop_type::Zero();
+            if (fields.jp) center = st.leader_jp;
+            const double* jp = fields.jp ? action.jp : action.delta_jp;
+            for (size_t i = 0; i < TELEOP_DOF; ++i) value[i] = jp[i];
+            target = clipToRange(value, center, fields.position_clip);
+        }
+        if (fields.ext_torque) {
+            jt_teleop_type value;
+            for (size_t i = 0; i < TELEOP_DOF; ++i) value[i] = action.ext_torque[i];
+            st.refPolicyTorque = clipToRange(value, st.filtered_environment_torque, fields.torque_clip);
+        }
+    }
+
     template <typename Vec>
     static Vec clipToRange(const Vec& value, const Vec& center, const Vec& clip_val) {
         Vec clipped = value;
@@ -141,12 +138,7 @@ class PolicyModule : public Module<DOF> {
         return clipped;
     }
 
-    Config config_;
     std::unique_ptr<PolicyUDPHandler<DOF>> handler_;
-
-    jp_teleop_type clip_val;
-    jt_teleop_type clip_ref_torque_;
-
-    bool base_has_gripper;
-    bool res_has_gripper;
+    const Fields base_, res_;
+    bool have_base_ = false, have_res_ = false;
 };

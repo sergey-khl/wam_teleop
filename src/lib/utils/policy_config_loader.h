@@ -1,5 +1,8 @@
 #pragma once
 #include <vector>
+#include <map>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>
@@ -19,40 +22,43 @@ struct PolicyDataRoutingConfig {
 };
 
 struct PolicyGains {
-    std::vector<double> kp;
-    std::vector<double> ki;
-    std::vector<double> kd;
-    std::vector<double> control_signal_limit;
-    std::vector<double> integrator_limit;
+    std::vector<double> kp = std::vector<double>(7, 0.0);
+    std::vector<double> ki = std::vector<double>(7, 0.0);
+    std::vector<double> kd = std::vector<double>(7, 0.0);
+    std::vector<double> control_signal_limit = std::vector<double>(7, 0.0);
+    std::vector<double> integrator_limit = std::vector<double>(7, 0.0);
+    std::vector<double> clip = std::vector<double>(7, 0.0);
 };
 
-// policy action stream (base/res/dg):
 struct ActionStreamConfig {
-    std::vector<std::string> fields;
-    int horizon;
-    double uninterp_hz;
-    bool use_supports = true;  // true: current 4-point Catmull-Rom
-                               // false: 2 unique points (duplicated supports)
-};
+    std::string name;
+    std::vector<std::string> fields; // wire order, as listed in YAML
+    std::map<std::string, PolicyGains> gains;
+    int horizon = 0;
+    double uninterp_hz = 0.0;
+    bool interpolate = false;
 
-struct ActionConfig {
-    ActionStreamConfig base;
-    ActionStreamConfig rlpd;
-    ActionStreamConfig cr;
-    ActionStreamConfig dg;
+    bool has(const std::string& field) const {
+        return std::find(fields.begin(), fields.end(), field) != fields.end();
+    }
+    PolicyGains controller(const std::string& field) const {
+        const auto it = gains.find(field);
+        return it == gains.end() ? PolicyGains{} : it->second;
+    }
+    PolicyGains positionController() const {
+        return controller(has("delta_jp") ? "delta_jp" : "jp");
+    }
 };
 
 struct PolicyConfig {
-    PolicyGains base;
-    PolicyGains res;
-    PolicyGains torque;
+    ActionStreamConfig base, res;
     bool on_leader;
     bool on_follower;
     bool auto_load = false;
-    std::string type;
-    std::vector<double> clip_val;
-    std::vector<double> clip_ref_torque;
-    ActionConfig action;
+
+    PolicyGains torqueController() const {
+        return res.has("ext_torque") ? res.controller("ext_torque") : base.controller("ext_torque");
+    }
 };
 
 struct PolicyFileConfig {
@@ -67,56 +73,63 @@ namespace YAML {
 
 template<> struct convert<PolicyGains> {
     static bool decode(const Node& node, PolicyGains& c) {
-        c.kp = node["kp"].as<std::vector<double>>();
-        c.ki = node["ki"].as<std::vector<double>>();
-        c.kd = node["kd"].as<std::vector<double>>();
-        c.control_signal_limit = node["control_signal_limit"].as<std::vector<double>>();
-        c.integrator_limit = node["integrator_limit"].as<std::vector<double>>();
+        const auto read = [&](const char* key) {
+            const auto v = node[key].as<std::vector<double>>();
+            if (v.size() != 7 || !std::all_of(v.begin(), v.end(), [](double x) {
+                    return std::isfinite(x) && x >= 0.0;
+                })) throw std::runtime_error(std::string("Invalid policy gain: ") + key);
+            return v;
+        };
+        c.kp = read("kp");
+        c.ki = read("ki");
+        c.kd = read("kd");
+        c.control_signal_limit = read("control_signal_limit");
+        c.integrator_limit = read("integrator_limit");
+        c.clip = read("clip");
         return true;
     }
 };
 
 template<> struct convert<ActionStreamConfig> {
     static bool decode(const Node& node, ActionStreamConfig& c) {
-        c.fields = node["fields"].as<std::vector<std::string>>();
         c.horizon = node["horizon"].as<int>();
         c.uninterp_hz = node["uninterp_hz"].as<double>();
-        if (node["use_supports"]) {
-            c.use_supports = node["use_supports"].as<bool>();
+        c.interpolate = node["interpolate"].as<bool>();
+        if (c.horizon < 1 || c.horizon > 1000 || !std::isfinite(c.uninterp_hz) ||
+            c.uninterp_hz <= 0.0 || !node["fields"].IsMap()) return false;
+        for (const auto& field : node["fields"]) {
+            const auto name = field.first.as<std::string>();
+            if (c.has(name)) return false;
+            c.fields.push_back(name);
+            if (name == "jp" || name == "delta_jp" || name == "ext_torque")
+                c.gains.emplace(name, field.second.as<PolicyGains>());
+            else if (name != "gripper_cmd" && name != "res_confidence") return false;
         }
-        return true;
-    }
-};
-
-template<> struct convert<ActionConfig> {
-    static bool decode(const Node& node, ActionConfig& c) {
-        c.base = node["base"].as<ActionStreamConfig>();
-        c.rlpd = node["rlpd"].as<ActionStreamConfig>();
-        c.cr = node["cr"].as<ActionStreamConfig>();
-        c.dg = node["dg"].as<ActionStreamConfig>();
-        return true;
+        return !c.fields.empty() && !(c.has("jp") && c.has("delta_jp"));
     }
 };
 
 template<> struct convert<PolicyConfig> {
     static bool decode(const Node& node, PolicyConfig& c) {
-        c.base = node["base"].as<PolicyGains>();
-        c.res = node["res"].as<PolicyGains>();
-        c.torque = node["torque"].as<PolicyGains>();
         c.on_leader = node["on_leader"].as<bool>();
         c.on_follower = node["on_follower"].as<bool>();
-        if (node["auto_load"]) {
-            c.auto_load = node["auto_load"].as<bool>();
-        }
-        c.type = node["type"].as<std::string>();
-        c.clip_val = node["clip_val"].as<std::vector<double>>();
-        c.clip_ref_torque = node["clip_ref_torque"].as<std::vector<double>>();
-        c.action = node["action"].as<ActionConfig>();
-        if (c.type != "base" && c.type != "rlpd" && c.type != "cr" && c.type != "dg") {
-            std::cerr << "Policy type must be one of base, cr or dg. Got: " << c.type << std::endl;
-            return false;
-        }
-        return true;
+        if (node["auto_load"]) c.auto_load = node["auto_load"].as<bool>();
+        const auto types = node["types"];
+        if (!types.IsSequence() || types.size() > 2) return false;
+        const auto load = [&](size_t i, ActionStreamConfig& stream) {
+            if (i >= types.size() || types[i].IsNull()) return;
+            const auto name = types[i].as<std::string>();
+            if (name != "dmp" && name != "diffusion" && name != "cr" && name != "rlpd")
+                throw std::runtime_error("Unsupported policy: " + name);
+            stream = node["action"][name].as<ActionStreamConfig>();
+            stream.name = name;
+        };
+        load(0, c.base);
+        load(1, c.res);
+        if (c.base.has("res_confidence")) return false;
+        // One existing torque tracking PID; do not silently share it between streams.
+        if (c.base.has("ext_torque") && c.res.has("ext_torque")) return false;
+        return !(c.on_leader && c.on_follower);
     }
 };
 

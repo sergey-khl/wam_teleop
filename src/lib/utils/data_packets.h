@@ -68,6 +68,11 @@ struct TeleopData {
     uint64_t timestamp = 0;
     uint64_t time_to_chunk_end = 0;
     uint64_t res_time_to_chunk_end = 0;
+    uint64_t robot_state_sampled_ns = 0;
+    uint64_t action_sent_ns = 0;
+    uint64_t action_accepted_ns = 0;
+    uint64_t res_action_sent_ns = 0;
+    uint64_t res_action_accepted_ns = 0;
 };
 
 struct ActionData {
@@ -129,6 +134,11 @@ ConstFieldRef field(const TeleopData<DOF>& d, const std::string& name) {
     if (name == "timestamp") return {&d.timestamp, sizeof(d.timestamp), FieldType::UInt64};
     if (name == "time_to_chunk_end") return {&d.time_to_chunk_end, sizeof(d.time_to_chunk_end), FieldType::UInt64};
     if (name == "res_time_to_chunk_end") return {&d.res_time_to_chunk_end, sizeof(d.res_time_to_chunk_end), FieldType::UInt64};
+    if (name == "robot_state_sampled_ns") return {&d.robot_state_sampled_ns, sizeof(d.robot_state_sampled_ns), FieldType::UInt64};
+    if (name == "action_sent_ns") return {&d.action_sent_ns, sizeof(d.action_sent_ns), FieldType::UInt64};
+    if (name == "action_accepted_ns") return {&d.action_accepted_ns, sizeof(d.action_accepted_ns), FieldType::UInt64};
+    if (name == "res_action_sent_ns") return {&d.res_action_sent_ns, sizeof(d.res_action_sent_ns), FieldType::UInt64};
+    if (name == "res_action_accepted_ns") return {&d.res_action_accepted_ns, sizeof(d.res_action_accepted_ns), FieldType::UInt64};
     return {nullptr, 0, FieldType::None};
 }
 

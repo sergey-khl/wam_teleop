@@ -132,14 +132,13 @@ class Leader : public barrett::systems::System {
     jt_type wam_torque_;
 
     virtual void operate() {
-        const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                    std::chrono::steady_clock::now().time_since_epoch())
-                                    .count();
-
         // One lock for the whole cycle; the shared state is handed to the UDP
         // handlers at the end.
         auto state_lock = state.lock();
         TeleopData<DOF>& st = *state_lock;
+        const uint64_t now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                    std::chrono::steady_clock::now().time_since_epoch())
+                                    .count();
 
         // set values we always know
         setLocalStateValue(wamJPIn, st.leader_jp);
@@ -198,6 +197,7 @@ class Leader : public barrett::systems::System {
         wam_torque_ = control.head(DOF);
         jtOutputValue->setData(&wam_torque_);
         setLocalStateValue(now_ns, st.timestamp);
+        st.robot_state_sampled_ns = now_ns;
 
         // Packet contents are driven by `data_routing` in the config.
         teleop_module_->send(st);

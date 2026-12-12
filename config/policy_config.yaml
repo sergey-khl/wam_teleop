@@ -6,7 +6,7 @@ network:
   policy_host: "127.0.0.1"
   # if policy.on_leader the ports are from perspective of leader. Similar for follower
   policy_send: 6554
-  # CR-DAgger will assume receiving on the below ports + 1
+  # Residual actions use the below ports + 1
   policy_follower_recv: 20000
   policy_leader_recv: 10000
 
@@ -21,68 +21,97 @@ data_routing:
                        resPolicyJp, resPolicyJt, refPolicyTorque, refTorquePolicyJt,
                        follower_cart_pos, follower_quat, leader_cart_pos, leader_quat,
                        gripper_pos, gripper_vel, gripper_torque, gripper_cmd, manual_gripper_active,
-                       time_to_chunk_end, res_time_to_chunk_end]
+                       time_to_chunk_end, res_time_to_chunk_end,
+                       robot_state_sampled_ns, action_sent_ns, action_accepted_ns,
+                       res_action_sent_ns, res_action_accepted_ns]
 
 policy:
-  type: "rlpd" # one of base, rlpd, cr or dg
-  
-  # only one of these should be true. kinda broken right now since torque scale only determined by leader rn
+  # Ordered slots: base, residual. Use null for an unused slot.
+  types: ["dmp", "rlpd"]
+  # only one of these should be true. torque scale is only determined by leader rn
   on_leader: true
   on_follower: false
-
   # load the module on startup instead of waiting for the 'p' toggle
   auto_load: false
 
-  # clip the policy commands to a range around the current state
-  clip_val: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
-  clip_ref_torque: [5.5, 5.5, 5.5, 5.5, 0.0, 0.0, 0.0]
-
   action:
-    base: {fields: [jp], horizon: 8, uninterp_hz: 10.0, use_supports: true}
-    rlpd:  {fields: [jp, res_confidence], horizon: 1, uninterp_hz: 10.0, use_supports: false}
-    cr:  {fields: [delta_jp, ext_torque], horizon: 5, uninterp_hz: 50.0, use_supports: true}
-    dg:   {fields: [jp, ext_torque], horizon: 8, uninterp_hz: 10.0, use_supports: true}
+    dmp:
+      horizon: 1000 # maximum number of waypoints per chunk
+      uninterp_hz: 10.0
+      interpolate: true
+      fields:
+        jp:
+          clip: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
+          # kp: [140.0, 140.0, 120.0, 120.0, 5.0, 5.0, 5.0]
+          # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # kd: [3.0, 3.0, 1.5, 0.8, 0.05, 0.05, 0.05]
+          # control_signal_limit: [8, 8, 5.0, 5.0, 0.9, 0.9, 0.5]
+          # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+          # kp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # kd: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # control_signal_limit: [0, 0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+          kp: [100.0, 100.0, 100.0, 70.0, 5.0, 5.0, 5.0]
+          ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          kd: [1.0, 1.0, 1.0, 1.0, 0.05, 0.05, 0.05]
+          control_signal_limit: [3, 3, 3.0, 2.5, 0.9, 0.9, 0.5]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
 
-  # used by base, cr dagger base component and dg dagger
-  base:
-    # kp: [140.0, 140.0, 120.0, 120.0, 5.0, 5.0, 5.0]
-    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # kd: [3.0, 3.0, 1.5, 0.8, 0.05, 0.05, 0.05]
-    # control_signal_limit: [8, 8, 5.0, 5.0, 0.9, 0.9, 0.5]
-    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    kp: [100.0, 100.0, 100.0, 70.0, 5.0, 5.0, 5.0]
-    ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    kd: [1.0, 1.0, 1.0, 1.0, 0.05, 0.05, 0.05]
-    control_signal_limit: [3, 3, 3.0, 2.5, 0.9, 0.9, 0.5]
-    integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    # kp: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # kd: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # control_signal_limit: [0, 0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+    diffusion:
+      horizon: 8
+      uninterp_hz: 10.0
+      interpolate: true
+      fields:
+        jp:
+          clip: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
+          kp: [100.0, 100.0, 100.0, 70.0, 5.0, 5.0, 5.0]
+          ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          kd: [1.0, 1.0, 1.0, 1.0, 0.05, 0.05, 0.05]
+          control_signal_limit: [3, 3, 3.0, 2.5, 0.9, 0.9, 0.5]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
 
-  # for the delta jp part of cr dagger
-  res:
-    # kp: [100.0, 30.0, 80.0, 70.0, 3.0, 3.0, 3.0]
-    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # kd: [1.5, 1.5, 1.5, 1.0, 0.05, 0.05, 0.03]
-    # control_signal_limit: [5, 5, 5, 5.0, 0.5, 0.5, 0.3]
-    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    # kp: [500.0, 350.0, 250.0, 200.0, 0.5, 0.5, 0.5]
-    # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    # kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
-    # control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
-    # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
-    kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
-    ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
-    control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
-    integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+    rlpd:
+      horizon: 1
+      uninterp_hz: 10.0
+      interpolate: false
+      fields:
+        jp:
+          clip: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
+          # kp: [100.0, 30.0, 80.0, 70.0, 3.0, 3.0, 3.0]
+          # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # kd: [1.5, 1.5, 1.5, 1.0, 0.05, 0.05, 0.03]
+          # control_signal_limit: [5, 5, 5, 5.0, 0.5, 0.5, 0.3]
+          # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+          # kp: [500.0, 350.0, 250.0, 200.0, 0.5, 0.5, 0.5]
+          # ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          # kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
+          # control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
+          # integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+          kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
+          ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
+          control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+        res_confidence: {}
 
-  # for the torque parts of cr dagger and dg dagger
-  torque:
-    kp: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
-    ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    kd: [0.001, 0.001, 0.001, 0.001, 0.0, 0.0, 0.0]
-    control_signal_limit: [10, 10, 10.0, 10.0, 0.0, 0.0, 0.0]
-    integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+    cr:
+      horizon: 5
+      uninterp_hz: 50.0
+      interpolate: true
+      fields:
+        delta_jp:
+          clip: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
+          kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
+          ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
+          control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+        ext_torque:
+          clip: [5.5, 5.5, 5.5, 5.5, 0.0, 0.0, 0.0]
+          kp: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+          ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+          kd: [0.001, 0.001, 0.001, 0.001, 0.0, 0.0, 0.0]
+          control_signal_limit: [10, 10, 10.0, 10.0, 0.0, 0.0, 0.0]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+

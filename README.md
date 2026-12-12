@@ -103,3 +103,9 @@ To turn off, it is recommended to go through the following procedure to ensure p
 3) Shift idle the leader
 4) Repeat for follower. Press `x` to exit the loop
 5) Shift idle the follower.
+
+## using policies
+
+see config/policy_config.yaml for policy settings. Load a policy by setting a valid action in types. Ex:   types: ["dmp", "rlpd"]
+
+This will use a dmp as the base policy and rl as the residual policy. Make sure that your policy is sending at uninterp_hz and matches in horizon size

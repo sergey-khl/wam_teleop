@@ -90,11 +90,11 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
     pm.getExecutionManager()->startManaging(customPolicyJtSum);
 
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> base_policy_controller;
-    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base);
+    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base.positionController());
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> res_policy_controller;
-    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res);
+    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res.positionController());
     barrett::systems::PIDController<jt_teleop_type, jt_teleop_type> torque_policy_controller;
-    apply_gains<TELEOP_DOF>(torque_policy_controller, config.policy.torque);
+    apply_gains<TELEOP_DOF>(torque_policy_controller, config.policy.torqueController());
 
     LeaderDynamics<DOF> leaderDynamics(pm.getExecutionManager(), config.dynamics);
     DynamicExternalTorque<DOF> dynamicExternalTorque(pm.getExecutionManager());
@@ -202,10 +202,12 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
 
     // policy impedance control
     systems::connect(leader.basePolicyJpOutput, base_policy_controller.referenceInput);
-    systems::connect(leader.currentJpOutput, base_policy_controller.feedbackInput);
+    if (config.policy.base.has("delta_jp"))
+        systems::connect(zeroPosition.output, base_policy_controller.feedbackInput);
+    else
+        systems::connect(leader.currentJpOutput, base_policy_controller.feedbackInput);
     systems::connect(leader.resPolicyJpOutput, res_policy_controller.referenceInput);
-    // TODO: fix CR so it also uses absolute for its delta output
-    if (config.policy.type == "rlpd") {
+    if (config.policy.res.has("jp")) {
         systems::connect(
             leader.currentJpOutput,
             res_policy_controller.feedbackInput
