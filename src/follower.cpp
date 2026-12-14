@@ -221,7 +221,6 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
             res_policy_controller.feedbackInput
         );
     }
-
     systems::connect(follower.refPolicyJtOutput, torque_policy_controller.referenceInput);
     systems::connect(extFilter.output, torque_policy_controller.feedbackInput);
 
