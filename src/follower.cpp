@@ -93,9 +93,9 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
     pm.getExecutionManager()->startManaging(customPolicyJtSum);
 
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> base_policy_controller;
-    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base.positionController());
+    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base.controller("jp"));
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> res_policy_controller;
-    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res.positionController());
+    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res.controller("jp"));
     barrett::systems::PIDController<jt_teleop_type, jt_teleop_type> torque_policy_controller;
     apply_gains<TELEOP_DOF>(torque_policy_controller, config.policy.torqueController());
 
@@ -114,11 +114,6 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
     jt_teleop_type omega_p(80.0);
     extFilter.setLowPass(omega_p);
     pm.getExecutionManager()->startManaging(extFilter);
-
-    jp_teleop_type jp;
-    jp.setConstant(0.0);
-    systems::Constant<jp_teleop_type> zeroPosition(jp);
-    pm.getExecutionManager()->startManaging(zeroPosition);
 
     jv_type jv;
     jv.setConstant(0.0);
@@ -205,22 +200,9 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
 
     // policy impedance control
     systems::connect(follower.basePolicyJpOutput, base_policy_controller.referenceInput);
-    if (config.policy.base.has("delta_jp"))
-        systems::connect(zeroPosition.output, base_policy_controller.feedbackInput);
-    else
-        systems::connect(follower.currentJpOutput, base_policy_controller.feedbackInput);
+    systems::connect(follower.currentJpOutput, base_policy_controller.feedbackInput);
     systems::connect(follower.resPolicyJpOutput, res_policy_controller.referenceInput);
-    if (config.policy.res.has("jp")) {
-        systems::connect(
-            follower.currentJpOutput,
-            res_policy_controller.feedbackInput
-        );
-    } else {
-        systems::connect(
-            zeroPosition.output,
-            res_policy_controller.feedbackInput
-        );
-    }
+    systems::connect(follower.currentJpOutput, res_policy_controller.feedbackInput);
     systems::connect(follower.refPolicyJtOutput, torque_policy_controller.referenceInput);
     systems::connect(extFilter.output, torque_policy_controller.feedbackInput);
 

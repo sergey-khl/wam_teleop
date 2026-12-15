@@ -14,14 +14,14 @@ class PolicyModule : public Module<DOF> {
     BARRETT_UNITS_TEMPLATE_TYPEDEFS(DOF);
 
     struct Fields {
-        bool jp, delta_jp, ext_torque, gripper, confidence;
+        bool jp, ext_torque, gripper, confidence;
         jp_teleop_type position_clip;
         jt_teleop_type torque_clip;
         explicit Fields(const ActionStreamConfig& config)
-            : jp(config.has("jp")), delta_jp(config.has("delta_jp")),
+            : jp(config.has("jp")),
               ext_torque(config.has("ext_torque")), gripper(config.has("gripper_cmd")),
               confidence(config.has("res_confidence")) {
-            const auto pos = config.positionController().clip;
+            const auto pos = config.controller("jp").clip;
             const auto torque = config.controller("ext_torque").clip;
             for (size_t i = 0; i < TELEOP_DOF; ++i) {
                 position_clip[i] = pos[i];
@@ -48,19 +48,19 @@ class PolicyModule : public Module<DOF> {
         have_base_ = data && data->have_base;
         have_res_ = data && data->have_res;
 
-        neutralPosition(base_, *ctx.cur_pos, st.policyJp);
-        neutralPosition(res_, *ctx.cur_pos, st.resPolicyJp);
+        st.policyJp = *ctx.cur_pos;
+        st.resPolicyJp = *ctx.cur_pos;
         st.refPolicyTorque.setZero();
         st.res_confidence = 0.0;
         st.action_sent_ns = st.action_accepted_ns = 0;
         st.res_action_sent_ns = st.res_action_accepted_ns = 0;
         if (have_base_) {
-            applyTargets(base_, data->base, st, st.policyJp);
+            applyTargets(base_, data->base, st, *ctx.cur_pos, st.policyJp);
             st.action_sent_ns = data->action_sent_ns;
             st.action_accepted_ns = data->action_accepted_ns;
         }
         if (have_res_) {
-            applyTargets(res_, data->res, st, st.resPolicyJp);
+            applyTargets(res_, data->res, st, *ctx.cur_pos, st.resPolicyJp);
             if (res_.confidence)
                 st.res_confidence = std::min(std::max(data->res.res_confidence, 0.0), 1.0);
             st.res_action_sent_ns = data->res_action_sent_ns;
@@ -86,35 +86,28 @@ class PolicyModule : public Module<DOF> {
         jt_teleop_type base = jt_teleop_type::Zero();
         jt_teleop_type res = jt_teleop_type::Zero();
         if (have_base_) {
-            if (base_.jp || base_.delta_jp)
+            if (base_.jp)
                 base = st.policyTorqueScale.asDiagonal() * st.policyJt;
             if (base_.ext_torque) base += st.refTorquePolicyJt;
         }
         if (have_res_) {
-            if (res_.jp || res_.delta_jp) res = st.policyTorqueScale.asDiagonal() * st.resPolicyJt;
+            if (res_.jp) res = st.policyTorqueScale.asDiagonal() * st.resPolicyJt;
             if (res_.ext_torque) res += st.refTorquePolicyJt;
         }
-        if (res_.confidence) {
-            const double c = st.res_confidence;
-            return (1.0 - c) * base + c * res;
-        }
+        // if (res_.confidence) {
+        //     const double c = st.res_confidence;
+        //     return (1.0 - c) * base + c * res;
+        // }
         return base + res;
     }
 
   private:
-    static void neutralPosition(const Fields& fields, const jp_teleop_type& current, jp_teleop_type& target) {
-        if (fields.delta_jp) target.setZero();
-        else target = current;
-    }
-
     static void applyTargets(const Fields& fields, const ActionData& action, TeleopData<DOF>& st,
-                             jp_teleop_type& target) {
-        if (fields.jp || fields.delta_jp) {
-            jp_teleop_type value, center = jp_teleop_type::Zero();
-            if (fields.jp) center = st.leader_jp;
-            const double* jp = fields.jp ? action.jp : action.delta_jp;
-            for (size_t i = 0; i < TELEOP_DOF; ++i) value[i] = jp[i];
-            target = clipToRange(value, center, fields.position_clip);
+                             const jp_teleop_type& current_jp, jp_teleop_type& target) {
+        if (fields.jp) {
+            jp_teleop_type value;
+            for (size_t i = 0; i < TELEOP_DOF; ++i) value[i] = action.jp[i];
+            target = clipToRange(value, current_jp, fields.position_clip);
         }
         if (fields.ext_torque) {
             jt_teleop_type value;

@@ -90,9 +90,9 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
     pm.getExecutionManager()->startManaging(customPolicyJtSum);
 
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> base_policy_controller;
-    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base.positionController());
+    apply_gains<TELEOP_DOF>(base_policy_controller, config.policy.base.controller("jp"));
     barrett::systems::PIDController<jp_teleop_type, jt_teleop_type> res_policy_controller;
-    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res.positionController());
+    apply_gains<TELEOP_DOF>(res_policy_controller, config.policy.res.controller("jp"));
     barrett::systems::PIDController<jt_teleop_type, jt_teleop_type> torque_policy_controller;
     apply_gains<TELEOP_DOF>(torque_policy_controller, config.policy.torqueController());
 
@@ -112,11 +112,6 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
     jt_teleop_type omega_p(80.0);
     extFilter.setLowPass(omega_p);
     pm.getExecutionManager()->startManaging(extFilter);
-
-    jp_teleop_type jp;
-    jp.setConstant(0.0);
-    systems::Constant<jp_teleop_type> zeroPosition(jp);
-    pm.getExecutionManager()->startManaging(zeroPosition);
 
     jv_type jv; jv.setConstant(0.0);
     systems::Constant<jv_type> zeroVelocity(jv);
@@ -202,22 +197,9 @@ int wam_main(int argc, char **argv, ProductManager &pm, systems::Wam<DOF> &wam) 
 
     // policy impedance control
     systems::connect(leader.basePolicyJpOutput, base_policy_controller.referenceInput);
-    if (config.policy.base.has("delta_jp"))
-        systems::connect(zeroPosition.output, base_policy_controller.feedbackInput);
-    else
-        systems::connect(leader.currentJpOutput, base_policy_controller.feedbackInput);
+    systems::connect(leader.currentJpOutput, base_policy_controller.feedbackInput);
     systems::connect(leader.resPolicyJpOutput, res_policy_controller.referenceInput);
-    if (config.policy.res.has("jp")) {
-        systems::connect(
-            leader.currentJpOutput,
-            res_policy_controller.feedbackInput
-        );
-    } else {
-        systems::connect(
-            zeroPosition.output,
-            res_policy_controller.feedbackInput
-        );
-    }
+    systems::connect(leader.currentJpOutput, res_policy_controller.feedbackInput);
     systems::connect(leader.refPolicyJtOutput, torque_policy_controller.referenceInput);
     systems::connect(leader.filteredEnvironmentTorqueOutput, torque_policy_controller.feedbackInput);
 

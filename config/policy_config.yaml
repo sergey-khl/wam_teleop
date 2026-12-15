@@ -93,6 +93,16 @@ policy:
           kd: [0.1, 0.1, 0.1, 0.1, 0.0, 0.0, 0.0]
           control_signal_limit: [2.5, 2.5, 2.5, 2.5, 0.0, 0.0, 0.0]
           integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+        ext_torque:
+          # Set the validated torque PID gains and limits before robot testing.
+          # Disabled until those values are approved.
+          clip: [0, 0, 0, 0, 0, 0, 0]
+          kp: [0, 0, 0, 0, 0, 0, 0]
+          ki: [0, 0, 0, 0, 0, 0, 0]
+          kd: [0, 0, 0, 0, 0, 0, 0]
+          control_signal_limit: [0, 0, 0, 0, 0, 0, 0]
+          integrator_limit: [0, 0, 0, 0, 0, 0, 0]
+        # gripper_cmd: {} # enable when training with --use-gripper
         res_confidence: {}
 
     cr:
@@ -100,7 +110,7 @@ policy:
       uninterp_hz: 50.0
       interpolate: true
       fields:
-        delta_jp:
+        jp:
           clip: [0.03, 0.03, 0.03, 0.03, 0.01, 0.01, 0.01]
           kp: [50.0, 50.0, 50.0, 50.0, 0.0, 0.0, 0.0]
           ki: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]

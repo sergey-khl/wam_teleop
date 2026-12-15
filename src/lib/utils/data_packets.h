@@ -77,7 +77,6 @@ struct TeleopData {
 
 struct ActionData {
     double jp[7] = {};
-    double delta_jp[7] = {};
     double ext_torque[7] = {};
     double gripper_cmd = 0.0;
     double res_confidence = 0.0;
@@ -150,7 +149,6 @@ FieldRef field(TeleopData<DOF>& d, const std::string& name) {
 
 inline ConstFieldRef field(const ActionData& d, const std::string& name) {
     if (name == "jp") return {&d.jp, sizeof(d.jp), FieldType::Vector7};
-    if (name == "delta_jp") return {&d.delta_jp, sizeof(d.delta_jp), FieldType::Vector7};
     if (name == "ext_torque") return {&d.ext_torque, sizeof(d.ext_torque), FieldType::Vector7};
     if (name == "gripper_cmd") return {&d.gripper_cmd, sizeof(d.gripper_cmd), FieldType::Scalar};
     if (name == "res_confidence") return {&d.res_confidence, sizeof(d.res_confidence), FieldType::Scalar};

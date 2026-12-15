@@ -45,9 +45,6 @@ struct ActionStreamConfig {
         const auto it = gains.find(field);
         return it == gains.end() ? PolicyGains{} : it->second;
     }
-    PolicyGains positionController() const {
-        return controller(has("delta_jp") ? "delta_jp" : "jp");
-    }
 };
 
 struct PolicyConfig {
@@ -101,11 +98,11 @@ template<> struct convert<ActionStreamConfig> {
             const auto name = field.first.as<std::string>();
             if (c.has(name)) return false;
             c.fields.push_back(name);
-            if (name == "jp" || name == "delta_jp" || name == "ext_torque")
+            if (name == "jp" || name == "ext_torque")
                 c.gains.emplace(name, field.second.as<PolicyGains>());
             else if (name != "gripper_cmd" && name != "res_confidence") return false;
         }
-        return !c.fields.empty() && !(c.has("jp") && c.has("delta_jp"));
+        return !c.fields.empty();
     }
 };
 
