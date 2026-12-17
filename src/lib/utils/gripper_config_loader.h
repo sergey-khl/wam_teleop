@@ -4,14 +4,16 @@
 #include <iostream>
 
 struct GripperConfig {
-    bool usable;
+    bool auto_load = false;
+    std::string type;
 };
 
 namespace YAML {
 
 template<> struct convert<GripperConfig> {
     static bool decode(const Node& node, GripperConfig& c) {
-        c.usable = node["usable"].as<bool>();
+        c.auto_load = node["auto_load"].as<bool>(false);
+        c.type = node["type"].as<std::string>();
         return true;
     }
 };

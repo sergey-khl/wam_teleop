@@ -84,11 +84,32 @@ other (see `config/teleop_config.yaml`).
 3) See `config/logging_config` for what gets printed
 
 
+## Gripper
+
+Select the hardware in `config/gripper_config.yaml` (and install the config to
+`/etc/teleop`, or use your existing teleop config directory):
+
+```yaml
+auto_load: false
+type: robotiq # or gecko
+```
+
+to test without starting the wams or doing teleop:
+
+```bash
+rosrun wam_teleop test_joystick_gripper robotiq
+# or: rosrun wam_teleop test_joystick_gripper gecko
+```
+
+Bumper opens, trigger closes, and the existing cancel-policy button exits this
+test.
+
 ## Full Command List
 * `l` - link/unlink the teleop module
 * `p` - toggle the policy module
 * `d` - toggle the dynamics module
 * `g` - toggle the logging module
+* `e` - toggle the gripper module (follower)
 * `t` - tune WAM JP control gains
 * `x` - exit
 

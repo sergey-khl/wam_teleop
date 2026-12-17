@@ -47,8 +47,7 @@ class Follower : public barrett::systems::System {
     Output<jp_teleop_type> resPolicyJpOutput;
     Output<jt_teleop_type> refPolicyJtOutput;
 
-    explicit Follower(barrett::systems::ExecutionManager* em, gripper::gecko::GeckoGripper* gripper,
-                  const Config& config,
+    explicit Follower(barrett::systems::ExecutionManager* em, const Config& config,
                   const std::string& sysName = "Follower")
         : System(sysName)
         , config(config)
@@ -70,8 +69,7 @@ class Follower : public barrett::systems::System {
         , currentJpOutput(this, &currentJpOutputValue)
         , basePolicyJpOutput(this, &basePolicyJpOutputValue)
         , resPolicyJpOutput(this, &resPolicyJpOutputValue)
-        , refPolicyJtOutput(this, &refPolicyJtOutputValue)
-        , gripper(gripper) {
+        , refPolicyJtOutput(this, &refPolicyJtOutputValue) {
 
         makeModules();
 
@@ -81,7 +79,7 @@ class Follower : public barrett::systems::System {
     }
 
     virtual ~Follower() {
-        gripper_module_->stop();
+        gripper_module_->unload();
         this->mandatoryCleanUp();
     }
 
@@ -190,8 +188,6 @@ class Follower : public barrett::systems::System {
 
     std::unique_ptr<GripperModule<DOF>> gripper_module_;
 
-    gripper::gecko::GeckoGripper* gripper;
-
     std::unique_ptr<TeleopModule<DOF, FollowerUDPHandler<DOF>>> teleop_module_;
     std::unique_ptr<PolicyModule<DOF>> policy_module_;
     std::unique_ptr<DynamicsModule<DOF>> dynamics_module_;
@@ -213,20 +209,19 @@ class Follower : public barrett::systems::System {
 
         dynamics_module_.reset(new DynamicsModule<DOF>(config));
         logging_module_.reset(new LoggingModule<DOF>(ModuleRole::Follower, config));
-        gripper_module_.reset(new GripperModule<DOF>(gripper, &state));
+        gripper_module_.reset(new GripperModule<DOF>(config.gripper, &state));
 
         modules_.add(teleop_module_.get());
         modules_.add(policy_module_.get());
         modules_.add(dynamics_module_.get());
         modules_.add(logging_module_.get());
+        modules_.add(gripper_module_.get());
 
         // Modules flagged in their config are already on when the node starts.
         if (config.policy.auto_load) policy_module_->load();
         if (config.dynamics.auto_load) dynamics_module_->load();
         if (config.logging.auto_load) logging_module_->load();
-
-        // always start
-        gripper_module_->start();
+        if (config.gripper.auto_load) gripper_module_->load();
     }
 
     // A module produces the control torque it wants; here we simply sum the

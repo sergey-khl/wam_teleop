@@ -2,59 +2,77 @@
 
 #include <atomic>
 #include <chrono>
+#include <iostream>
+#include <memory>
 #include <thread>
 
-#include <gripper/gecko/gecko_gripper.h>
+#include <gripper/gripper.h>
 
 #include "module.h"
-#include "../utils/data_packets.h"
+#include "../utils/gripper_config_loader.h"
 
-// running on startup. move the gripper with a cmd
+// The hardware is owned by this module and only accessed by its worker while loaded.
 template <size_t DOF>
 class GripperModule : public Module<DOF> {
   public:
-    GripperModule(gripper::gecko::GeckoGripper* gripper, TeleopState<DOF>* state)
-        : gripper_(gripper), state_(state) {}
+    GripperModule(const GripperConfig& config, TeleopState<DOF>* state)
+        : config_(config), state_(state) {}
 
-    ~GripperModule() override { stop(); }
+    ~GripperModule() override { this->unload(); }
 
-    char key() const override { return 'r'; }
+    char key() const override { return 'e'; }
     const char* name() const override { return "gripper"; }
 
-    void start() {
-        if (running_.exchange(true)) return;
-        thread_ = std::thread(&GripperModule::loop, this);
+  protected:
+    void onLoad() override {
+        try {
+            gripper_ = gripper::createGripper(config_.type);
+            if (gripper_->initialize() && gripper_->isConnected()) {
+                running_.store(true);
+                thread_ = std::thread(&GripperModule::loop, this);
+                std::cout << config_.type << " gripper module loaded" << std::endl;
+                return;
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "Gripper initialization: " << e.what() << std::endl;
+        }
+        running_.store(false);
+        gripper_.reset();
+        this->loaded_.store(false);
+        std::cerr << "Failed to load gripper module" << std::endl;
     }
 
-    void stop() {
+    void onUnload() override {
         running_.store(false);
-        if (thread_.joinable()) thread_.join();
+        thread_.join();
+        gripper_->stop();
+        gripper_->shutdown();
+        gripper_.reset();
+        std::cout << "gripper module unloaded" << std::endl;
     }
 
   private:
     void loop() {
         while (running_.load()) {
-            float gripper_cmd = 0.0f;
-            state_->with_lock([&](TeleopData<DOF>& st) {
-                gripper_cmd = static_cast<float>(st.gripper_cmd);
+            const double cmd = state_->with_lock([](TeleopData<DOF>& st) {
+                return st.gripper_cmd;
             });
-            gripper_->setPosition(gripper_cmd);
+            gripper_->setPosition(cmd);
             gripper_->controlLoopCallback();
 
-            gripper::gecko::GripperState gripper_state = gripper_->getLatestState();
+            const auto feedback = gripper_->getLatestState();
             state_->with_lock([&](TeleopData<DOF>& st) {
-                setLocalStateValue(gripper_state.position, st.gripper_pos);
-                setLocalStateValue(gripper_state.velocity, st.gripper_vel);
-                setLocalStateValue(gripper_state.torque, st.gripper_torque);
+                st.gripper_pos = feedback.position;
+                st.gripper_vel = feedback.raw_velocity;
+                st.gripper_torque = feedback.raw_torque;
             });
-
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        gripper_->setVelocity(0.0f);
     }
 
-    gripper::gecko::GeckoGripper* gripper_;
+    GripperConfig config_;
     TeleopState<DOF>* state_;
+    std::unique_ptr<gripper::Gripper> gripper_;
     std::atomic<bool> running_{false};
     std::thread thread_;
 };

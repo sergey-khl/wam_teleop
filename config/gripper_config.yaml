@@ -1,1 +1,2 @@
-usable: false
+auto_load: false
+type: robotiq

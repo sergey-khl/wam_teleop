@@ -71,7 +71,7 @@ class PolicyModule : public Module<DOF> {
             return;
         }
         // The operator keeps priority
-        if (!st.manual_gripper_active) {
+        if (this->isLoaded() && !st.manual_gripper_active) {
             if (have_res_ && res_.gripper && (!res_.confidence || st.res_confidence > 0.0))
                 st.gripper_cmd = data->res.gripper_cmd;
             else if (have_base_ && base_.gripper)

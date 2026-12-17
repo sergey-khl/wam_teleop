@@ -34,7 +34,6 @@
 // #include "lib/utils/trajectory_smoother.h"
 
 using namespace barrett;
-using namespace gripper::gecko;
 using detail::waitForEnter;
 
 bool validate_args(int argc, char** argv) {
@@ -71,20 +70,6 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
     for (size_t i = 0; i < DOF; ++i) {
         SYNC_POS[i] = config.follower.sync_pos[i];
     }
-
-    GeckoGripper gripper;
-    bool gripper_initialized = false;
-    try {
-        if (config.gripper.usable) {
-            gripper_initialized = gripper.initialize();
-        }
-    } catch (const std::exception& e) {
-        std::cerr << "WARNING: Gecko gripper init threw exception: " << e.what() << std::endl;
-    }
-    if (!gripper_initialized) {
-        std::cerr << "WARNING: Gecko gripper not initialized. Trigger/bumper commands will be ignored." << std::endl;
-    }
-
 
     barrett::systems::Summer<jt_type, 3> customjtSum;
     pm.getExecutionManager()->startManaging(customjtSum);
@@ -125,7 +110,7 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
     systems::Constant<ja_type> zeroAcceleration(ja);
     pm.getExecutionManager()->startManaging(zeroAcceleration);
 
-    Follower<DOF> follower(pm.getExecutionManager(), &gripper, config);
+    Follower<DOF> follower(pm.getExecutionManager(), config);
 
     // systems::PrintToStream<jt_type> printTOQ(pm.getExecutionManager(), "TOQ: ");
 
@@ -269,6 +254,10 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
             follower.modules().toggle('g');
             break;
 
+        case 'e':
+            follower.modules().toggle('e');
+            break;
+
         case 't': {
             size_t jointNumber;
             std::cout << "\tJoint: ";
@@ -314,6 +303,7 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
             printf("    'p'  toggle the policy module\n");
             printf("    'd'  toggle the dynamics module\n");
             printf("    'g'  toggle the logging module\n");
+            printf("    'e'  toggle the gripper module\n");
             printf("    't'  tune control gains\n");
             printf("    'x'  exit\n");
             printf("\n");
@@ -322,7 +312,7 @@ template <size_t DOF> int wam_main(int argc, char **argv, ProductManager &pm, sy
         }
     }
 
-    gripper.shutdown();
+    follower.modules().find('e')->unload();
 
     pm.getSafetyModule()->waitForMode(SafetyModule::IDLE);
 
