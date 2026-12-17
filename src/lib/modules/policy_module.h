@@ -94,10 +94,10 @@ class PolicyModule : public Module<DOF> {
             if (res_.jp) res = st.policyTorqueScale.asDiagonal() * st.resPolicyJt;
             if (res_.ext_torque) res += st.refTorquePolicyJt;
         }
-        // if (res_.confidence) {
-        //     const double c = st.res_confidence;
-        //     return (1.0 - c) * base + c * res;
-        // }
+        if (res_.confidence) {
+            const double c = st.res_confidence;
+            return (1.0 - c) * base + c * res;
+        }
         return base + res;
     }
 
